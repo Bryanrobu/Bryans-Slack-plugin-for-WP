@@ -31,6 +31,20 @@ function bsn_registreer_instellingen() {
     register_setting( 'bsn_groep', 'bsn_webhook_url', array(
         'sanitize_callback' => 'esc_url_raw',
     ) );
+    register_setting( 'bsn_groep', 'bsn_bot_token', array(
+        'sanitize_callback' => 'bsn_bewaar_token',
+    ) );
+    register_setting( 'bsn_groep', 'bsn_kanaal_id', array(
+        'sanitize_callback' => 'sanitize_text_field',
+    ) );
+}
+
+function bsn_bewaar_token( $nieuw_token ) {
+    $nieuw_token = sanitize_text_field( $nieuw_token );
+    if ( $nieuw_token === '' ) {
+        return get_option( 'bsn_bot_token' );
+    }
+    return $nieuw_token;
 }
 
 function bsn_toon_pagina() {
@@ -59,6 +73,19 @@ function bsn_toon_pagina() {
                         <input type="url" name="bsn_webhook_url" class="regular-text" value="<?php echo esc_attr( get_option( 'bsn_webhook_url' ) ); ?>">
                     </td>
                 </tr>
+                <tr>
+                    <th>Bot-token</th>
+                    <td>
+                        <input type="password" name="bsn_bot_token" class="regular-text" autocomplete="off"
+                            placeholder="<?php echo get_option( 'bsn_bot_token' ) ? 'Token is opgeslagen' : 'xoxb-...'; ?>">
+                    </td>
+                </tr>
+                <tr>
+                    <th>Kanaal-ID</th>
+                    <td>
+                        <input type="text" name="bsn_kanaal_id" class="regular-text" placeholder="C0123456789" value="<?php echo esc_attr( get_option( 'bsn_kanaal_id' ) ); ?>">
+                    </td>
+                </tr>
             </table>
             <?php submit_button(); ?>
         </form>
@@ -66,16 +93,50 @@ function bsn_toon_pagina() {
     <?php
 }
 
-add_action( 'add_option_bsn_webhook_url', 'bsn_verbind' );
-add_action( 'update_option_bsn_webhook_url', 'bsn_verbind' );
+$bsn_instellingen = array( 'bsn_methode', 'bsn_webhook_url', 'bsn_bot_token', 'bsn_kanaal_id' );
+foreach ( $bsn_instellingen as $instelling ) {
+    add_action( 'add_option_' . $instelling, 'bsn_plan_testbericht' );
+    add_action( 'update_option_' . $instelling, 'bsn_plan_testbericht' );
+}
+
+function bsn_plan_testbericht() {
+    add_action( 'shutdown', 'bsn_verbind' );
+}
 
 function bsn_verbind() {
-    $url = get_option( 'bsn_webhook_url' );
-    if ( empty( $url ) ) {
-        return;
+    if ( get_option( 'bsn_methode', 'webhook' ) === 'api' ) {
+        $methode = 'de Slack Web API';
+    } else {
+        $methode = 'een Incoming Webhook';
     }
-    wp_remote_post( $url, array(
-        'headers' => array( 'Content-Type' => 'application/json' ),
-        'body'    => wp_json_encode( array( 'text' => 'WordPress is verbonden met Slack!' ) ),
-    ) );
+    bsn_verstuur( 'WordPress (' . get_bloginfo( 'name' ) . ') is verbonden met Slack via ' . $methode . '!' );
+}
+
+function bsn_verstuur( $tekst ) {
+    if ( get_option( 'bsn_methode', 'webhook' ) === 'api' ) {
+        $token  = get_option( 'bsn_bot_token' );
+        $kanaal = get_option( 'bsn_kanaal_id' );
+        if ( empty( $token ) || empty( $kanaal ) ) {
+            return;
+        }
+        wp_remote_post( 'https://slack.com/api/chat.postMessage', array(
+            'headers' => array(
+                'Content-Type'  => 'application/json; charset=utf-8',
+                'Authorization' => 'Bearer ' . $token,
+            ),
+            'body'    => wp_json_encode( array(
+                'channel' => $kanaal,
+                'text'    => $tekst,
+            ) ),
+        ) );
+    } else {
+        $url = get_option( 'bsn_webhook_url' );
+        if ( empty( $url ) ) {
+            return;
+        }
+        wp_remote_post( $url, array(
+            'headers' => array( 'Content-Type' => 'application/json' ),
+            'body'    => wp_json_encode( array( 'text' => $tekst ) ),
+        ) );
+    }
 }
