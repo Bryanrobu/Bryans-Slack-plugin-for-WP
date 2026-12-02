@@ -28,6 +28,9 @@ function bsn_registreer_instellingen() {
     register_setting( 'bsn_groep', 'bsn_methode', array(
         'sanitize_callback' => 'sanitize_text_field',
     ) );
+    register_setting( 'bsn_groep', 'bsn_webhook_url', array(
+        'sanitize_callback' => 'esc_url_raw',
+    ) );
 }
 
 function bsn_toon_pagina() {
@@ -50,9 +53,29 @@ function bsn_toon_pagina() {
                         </select>
                     </td>
                 </tr>
+                <tr>
+                    <th>Webhook-URL</th>
+                    <td>
+                        <input type="url" name="bsn_webhook_url" class="regular-text" value="<?php echo esc_attr( get_option( 'bsn_webhook_url' ) ); ?>">
+                    </td>
+                </tr>
             </table>
             <?php submit_button(); ?>
         </form>
     </div>
     <?php
+}
+
+add_action( 'add_option_bsn_webhook_url', 'bsn_verbind' );
+add_action( 'update_option_bsn_webhook_url', 'bsn_verbind' );
+
+function bsn_verbind() {
+    $url = get_option( 'bsn_webhook_url' );
+    if ( empty( $url ) ) {
+        return;
+    }
+    wp_remote_post( $url, array(
+        'headers' => array( 'Content-Type' => 'application/json' ),
+        'body'    => wp_json_encode( array( 'text' => 'WordPress is verbonden met Slack!' ) ),
+    ) );
 }
